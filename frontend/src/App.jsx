@@ -26,6 +26,11 @@ export default function App() {
     setLoadError('')
     try {
       const data = await presetsApi.list()
+      if (!Array.isArray(data)) {
+        throw new Error(
+          'API returned invalid data instead of a preset list. Check VITE_API_BASE in Cloudflare Pages (no trailing / or /api) and redeploy.',
+        )
+      }
       setPresets(data)
       setSelectedPresetId((prev) => {
         if (prev && data.some((item) => item.id === prev)) return prev
@@ -46,6 +51,11 @@ export default function App() {
         presetId: presetFilter ? Number(presetFilter) : undefined,
         winner: winnerFilter || undefined,
       })
+      if (!Array.isArray(data)) {
+        throw new Error(
+          'API returned invalid data instead of a match list. Check VITE_API_BASE in Cloudflare Pages (no trailing / or /api) and redeploy.',
+        )
+      }
       setMatches(data)
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Failed to load match history')
@@ -62,6 +72,11 @@ export default function App() {
       try {
         const data = await presetsApi.list()
         if (cancelled) return
+        if (!Array.isArray(data)) {
+          throw new Error(
+            'API returned invalid data instead of a preset list. Check VITE_API_BASE in Cloudflare Pages (no trailing / or /api) and redeploy.',
+          )
+        }
         setPresets(data)
         setSelectedPresetId((prev) => {
           if (prev && data.some((item) => item.id === prev)) return prev
