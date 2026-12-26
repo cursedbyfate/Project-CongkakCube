@@ -1,3 +1,4 @@
+const API_BASE = (import.meta.env.VITE_API_BASE || '').trim().replace(/\/+$/, '')
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 function extractErrorMessage(data, fallback) {
@@ -14,8 +15,9 @@ function extractErrorMessage(data, fallback) {
 export async function apiRequest(path, options = {}) {
   const { body, headers, ...rest } = options
   const hasBody = body !== undefined
+  const url = path.startsWith('http') ? path : `${API_BASE}${path}`
 
-  const response = await fetch(path, {
+  const response = await fetch(url, {
     ...rest,
     headers: {
       ...(hasBody ? JSON_HEADERS : {}),
