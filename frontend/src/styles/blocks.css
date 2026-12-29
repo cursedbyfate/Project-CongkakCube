@@ -812,3 +812,196 @@ textarea {
     height: 7px;
   }
 }
+
+/* ===== Animated Brick Background & Header Polish ===== */
+body {
+  position: relative;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-color: #dbeafe;
+  background-image: linear-gradient(135deg, #dbeafe 0%, #e0f2fe 52%, #fef3c7 100%);
+  background-attachment: fixed;
+}
+
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+}
+
+/* Layer 1: Slowly scrolling LEGO baseplate studs */
+body::before {
+  inset: -56px;
+  background-image:
+    radial-gradient(circle at 14px 14px, rgba(147, 197, 253, 0.5) 3.5px, transparent 4px),
+    radial-gradient(circle at 13px 13px, rgba(255, 255, 255, 0.7) 2.2px, transparent 2.8px);
+  background-size: 28px 28px;
+  animation: studDrift 14s linear infinite;
+}
+
+/* Layer 2: Floating translucent brick tiles + subtle diamond linework */
+body::after {
+  inset: -260px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cpath d='M120 0L240 120L120 240L0 120Z' fill='none' stroke='%2393c5fd' stroke-opacity='0.32' stroke-width='1.5'/%3E%3Cg transform='translate(26 24) rotate(-8)' opacity='0.24'%3E%3Crect width='38' height='38' rx='4' fill='%234ade80' stroke='%23166534' stroke-width='2'/%3E%3Ccircle cx='12' cy='12' r='4.5' fill='%2322c55e' stroke='%23166534' stroke-width='1.2'/%3E%3Ccircle cx='26' cy='12' r='4.5' fill='%2322c55e' stroke='%23166534' stroke-width='1.2'/%3E%3Ccircle cx='12' cy='26' r='4.5' fill='%2322c55e' stroke='%23166534' stroke-width='1.2'/%3E%3Ccircle cx='26' cy='26' r='4.5' fill='%2322c55e' stroke='%23166534' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(154 44) rotate(12)' opacity='0.24'%3E%3Crect width='44' height='22' rx='4' fill='%2360a5fa' stroke='%231e40af' stroke-width='2'/%3E%3Ccircle cx='13' cy='11' r='4.2' fill='%233b82f6' stroke='%231e40af' stroke-width='1.2'/%3E%3Ccircle cx='31' cy='11' r='4.2' fill='%233b82f6' stroke='%231e40af' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(168 158) rotate(-14)' opacity='0.26'%3E%3Crect width='34' height='34' rx='4' fill='%23facc15' stroke='%23854d0e' stroke-width='2'/%3E%3Ccircle cx='10.5' cy='10.5' r='4' fill='%23eab308' stroke='%23854d0e' stroke-width='1.2'/%3E%3Ccircle cx='23.5' cy='10.5' r='4' fill='%23eab308' stroke='%23854d0e' stroke-width='1.2'/%3E%3Ccircle cx='10.5' cy='23.5' r='4' fill='%23eab308' stroke='%23854d0e' stroke-width='1.2'/%3E%3Ccircle cx='23.5' cy='23.5' r='4' fill='%23eab308' stroke='%23854d0e' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(34 166) rotate(9)' opacity='0.22'%3E%3Crect width='42' height='20' rx='4' fill='%23fb923c' stroke='%239a3412' stroke-width='2'/%3E%3Ccircle cx='12' cy='10' r='4' fill='%23f97316' stroke='%239a3412' stroke-width='1.2'/%3E%3Ccircle cx='30' cy='10' r='4' fill='%23f97316' stroke='%239a3412' stroke-width='1.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  animation: bricksFloat 28s linear infinite;
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes studDrift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(28px, 28px, 0);
+  }
+}
+
+@keyframes bricksFloat {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(240px, -240px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after {
+    animation: none;
+  }
+}
+
+/* Keep brand title vertically centered without subtitle */
+.brand-block {
+  align-items: center;
+}
+
+/* Sound toggle button in header */
+.sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.sound-btn--on {
+  background: #86efac;
+  color: #14532d;
+}
+
+.sound-btn--off {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+/* ===== Center Turn Animation Popup ===== */
+.congkak-tray {
+  position: relative;
+}
+
+.turn-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.22);
+  animation: turnBackdropFade var(--turn-dur, 1600ms) ease forwards;
+}
+
+.turn-popup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 34px;
+  border: 4px solid #1c1917;
+  box-shadow: 8px 8px 0 #1c1917;
+  text-align: center;
+  animation: turnPopFade var(--turn-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.turn-popup--p1 {
+  background: #4ade80;
+  color: #052e16;
+}
+
+.turn-popup--p2 {
+  background: #60a5fa;
+  color: #0f172a;
+}
+
+.turn-popup--extra {
+  background: #facc15;
+  color: #422006;
+}
+
+.turn-popup__label {
+  font-size: clamp(1.35rem, 3.8vw, 2.25rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.turn-popup__sub {
+  font-size: clamp(0.78rem, 1.5vw, 0.95rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.92;
+}
+
+@keyframes turnBackdropFade {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes turnPopFade {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) translateY(10px);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-2px);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  74% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92) translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-popup {
+    animation: turnBackdropFade var(--turn-dur, 1600ms) ease forwards;
+  }
+}

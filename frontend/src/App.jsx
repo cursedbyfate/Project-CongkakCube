@@ -5,6 +5,7 @@ import MatchHistory from './components/MatchHistory.jsx'
 import PresetManager from './components/PresetManager.jsx'
 import { useRequest } from './hooks/useRequest.js'
 import { matchesApi, presetsApi } from './lib/api.js'
+import { isSoundEnabled, playSound, setSoundEnabled } from './lib/sound.js'
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('play')
@@ -18,8 +19,16 @@ export default function App() {
   const [boardResetKey, setBoardResetKey] = useState(0)
   const [filterPresetId, setFilterPresetId] = useState('')
   const [filterWinner, setFilterWinner] = useState('')
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled())
 
   const { busy, error, message, clearStatus, run } = useRequest()
+
+  function handleToggleSound() {
+    const next = !soundOn
+    setSoundOn(next)
+    setSoundEnabled(next)
+    if (next) playSound('click', true)
+  }
 
   const loadPresets = useCallback(async () => {
     setLoadingPresets(true)
@@ -257,7 +266,10 @@ export default function App() {
     <div className="app-shell">
       <Header
         activeTab={activeTab}
+        soundOn={soundOn}
+        onToggleSound={handleToggleSound}
         onChangeTab={(tab) => {
+          if (tab !== activeTab) playSound('click', soundOn)
           clearStatus()
           setActiveTab(tab)
         }}
@@ -303,6 +315,7 @@ export default function App() {
               presets={presets}
               resumedMatch={resumedMatch}
               busy={busy}
+              soundOn={soundOn}
               onSelectPresetId={handleSwitchPresetInBoard}
               onOpenPresets={() => setActiveTab('presets')}
               onSaveProgress={(gameData) =>

@@ -4,6 +4,7 @@ import {
   createInitialBoard,
   simulateMove,
 } from '../game/congkakEngine.js'
+import { playSound } from '../lib/sound.js'
 import WinModal from './WinModal.jsx'
 
 function StoneCubes({ count, color }) {
@@ -27,6 +28,7 @@ export default function CongkakBoard({
   presets,
   resumedMatch,
   busy,
+  soundOn = true,
   onSelectPresetId,
   onOpenPresets,
   onSaveProgress,
@@ -53,6 +55,8 @@ export default function CongkakBoard({
   const [savedNote, setSavedNote] = useState(resumedMatch?.note || '')
   const [speed, setSpeed] = useState('normal')
   const [animating, setAnimating] = useState(false)
+  const [transitioning, setTransitioning] = useState(true)
+  const [turnOverlay, setTurnOverlay] = useState(null)
   const [activeSlot, setActiveSlot] = useState(null)
   const [handCount, setHandCount] = useState(0)
   const [banner, setBanner] = useState({
@@ -64,7 +68,34 @@ export default function CongkakBoard({
 
   const timerRef = useRef(null)
   const botTimerRef = useRef(null)
+  const overlayTimerRef = useRef(null)
+  const postMoveTimerRef = useRef(null)
+  const shakeTimerRef = useRef(null)
   const finishHandledRef = useRef(false)
+  const initialTurnRef = useRef(initialBoard.currentTurn)
+
+  // Keep latest values in refs so toggling sound/speed/name never restarts timers
+  const modeRef = useRef(mode)
+  const p1NameRef = useRef(p1Name)
+  const p2NameRef = useRef(p2Name)
+  const speedRef = useRef(speed)
+  const soundOnRef = useRef(soundOn)
+
+  useEffect(() => {
+    modeRef.current = mode
+  }, [mode])
+  useEffect(() => {
+    p1NameRef.current = p1Name
+  }, [p1Name])
+  useEffect(() => {
+    p2NameRef.current = p2Name
+  }, [p2Name])
+  useEffect(() => {
+    speedRef.current = speed
+  }, [speed])
+  useEffect(() => {
+    soundOnRef.current = soundOn
+  }, [soundOn])
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) {
@@ -75,9 +106,98 @@ export default function CongkakBoard({
       window.clearTimeout(botTimerRef.current)
       botTimerRef.current = null
     }
+    if (overlayTimerRef.current) {
+      window.clearTimeout(overlayTimerRef.current)
+      overlayTimerRef.current = null
+    }
+    if (postMoveTimerRef.current) {
+      window.clearTimeout(postMoveTimerRef.current)
+      postMoveTimerRef.current = null
+    }
+    if (shakeTimerRef.current) {
+      window.clearTimeout(shakeTimerRef.current)
+      shakeTimerRef.current = null
+    }
   }, [])
 
-  useEffect(() => () => clearTimers(), [clearTimers])
+  const announceTurn = useCallback(
+    (
+      turnSide,
+      { isExtra = false, isStart = false, nextMode, nextP1Name, nextP2Name } = {},
+    ) => {
+      const activeMode = nextMode ?? modeRef.current
+      const name1 = (nextP1Name ?? p1NameRef.current).trim() || 'Player 1'
+      const name2 =
+        (nextP2Name ?? p2NameRef.current).trim() ||
+        (activeMode === 'bot' ? 'Bot Cube' : 'Player 2')
+      const duration = speedRef.current === 'fast' ? 750 : 1600
+
+      let title = ''
+      let sub = ''
+      let tone = turnSide === 'p1' ? 'p1' : 'p2'
+
+      if (isExtra) {
+        tone = 'extra'
+        title = 'EXTRA TURN!'
+        sub =
+          turnSide === 'p1'
+            ? activeMode === 'bot'
+              ? 'You go again!'
+              : `${name1} goes again!`
+            : `${name2} goes again!`
+      } else if (turnSide === 'p1') {
+        title = activeMode === 'bot' ? 'YOUR TURN' : `${name1}'S TURN`
+        sub = isStart
+          ? 'Pick a glowing pit to start'
+          : 'Pick a glowing pit on your row'
+      } else {
+        title = activeMode === 'bot' ? 'BOT TURN' : `${name2}'S TURN`
+        sub =
+          activeMode === 'bot'
+            ? `${name2} is getting ready...`
+            : 'Pick a glowing pit on top row'
+      }
+
+      setTransitioning(true)
+      setTurnOverlay({
+        id: Date.now() + Math.random(),
+        title,
+        sub,
+        tone,
+        duration,
+      })
+
+      if (!isExtra) {
+        playSound(turnSide === 'p1' ? 'yourTurn' : 'botTurn', soundOnRef.current)
+      }
+
+      if (overlayTimerRef.current) {
+        window.clearTimeout(overlayTimerRef.current)
+      }
+      overlayTimerRef.current = window.setTimeout(() => {
+        overlayTimerRef.current = null
+        setTurnOverlay(null)
+        setTransitioning(false)
+      }, duration)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    announceTurn(initialTurnRef.current, { isStart: true })
+    return () => clearTimers()
+  }, [announceTurn, clearTimers])
+
+  const triggerShake = useCallback(() => {
+    setIsShaking(true)
+    if (shakeTimerRef.current) {
+      window.clearTimeout(shakeTimerRef.current)
+    }
+    shakeTimerRef.current = window.setTimeout(() => {
+      shakeTimerRef.current = null
+      setIsShaking(false)
+    }, 420)
+  }, [])
 
   const isSlotActive = (type, value) => {
     if (!activeSlot) return false
@@ -92,19 +212,27 @@ export default function CongkakBoard({
       if (finishHandledRef.current) return
       finishHandledRef.current = true
       setWinner(finalWinner)
+      setTransitioning(false)
+      setTurnOverlay(null)
+      playSound('win', soundOnRef.current)
+
+      const name1 = p1NameRef.current.trim() || 'Player 1'
+      const name2 =
+        p2NameRef.current.trim() ||
+        (modeRef.current === 'bot' ? 'Bot Cube' : 'Player 2')
 
       const winLabel =
         finalWinner === 'draw'
           ? 'It is a draw!'
-          : `${finalWinner === 'p1' ? p1Name : p2Name} wins!`
+          : `${finalWinner === 'p1' ? name1 : name2} wins!`
       setBanner({ text: `Game Over — ${winLabel}`, tone: 'gold' })
 
       const saved = await onRecordFinish({
         matchId: activeMatchId,
         presetId: preset.id,
-        mode,
-        p1Name: p1Name.trim() || 'Player 1',
-        p2Name: p2Name.trim() || (mode === 'bot' ? 'Bot Cube' : 'Player 2'),
+        mode: modeRef.current,
+        p1Name: name1,
+        p2Name: name2,
         p1Score: finalBoard.p1Store,
         p2Score: finalBoard.p2Store,
         winner: finalWinner,
@@ -117,28 +245,23 @@ export default function CongkakBoard({
         setActiveMatchId(saved.id)
       }
     },
-    [
-      activeMatchId,
-      mode,
-      onRecordFinish,
-      p1Name,
-      p2Name,
-      preset.id,
-      savedNote,
-    ],
+    [activeMatchId, onRecordFinish, preset.id, savedNote],
   )
 
   const playMove = useCallback(
     (side, pitIndex) => {
-      if (animating || winner !== 'in_progress') return
+      if (animating || transitioning || turnOverlay || winner !== 'in_progress') {
+        return
+      }
       const result = simulateMove(board, side, pitIndex, { recordFrames: true })
       if (!result) return
 
       setAnimating(true)
-      const stepDelay = speed === 'fast' ? 65 : 165
       const frames = result.frames
       let cursor = 0
       const nextMoves = movesCount + 1
+      let playedCaptureSound = false
+      let playedExtraSound = false
 
       const runFrame = () => {
         if (cursor >= frames.length) {
@@ -153,24 +276,45 @@ export default function CongkakBoard({
             return
           }
 
-          const actorName = side === 'p1' ? p1Name : p2Name
-          const nextName = result.finalBoard.currentTurn === 'p1' ? p1Name : p2Name
+          const actorName = side === 'p1' ? p1NameRef.current : p2NameRef.current
+          const nextSide = result.finalBoard.currentTurn
+          const nextName =
+            nextSide === 'p1' ? p1NameRef.current : p2NameRef.current
+          const currentFast = speedRef.current === 'fast'
+          let settlePause = currentFast ? 220 : 650
 
           if (result.extraTurn) {
             setBanner({
               text: `EXTRA TURN! ${actorName} landed in Home Store!`,
               tone: 'gold',
             })
+            if (!playedExtraSound) {
+              playSound('extraTurn', soundOnRef.current)
+            }
+            settlePause = currentFast ? 260 : 750
           } else if (result.capturedCount > 0) {
             setBanner({
               text: `CAPTURE! ${actorName} scooped +${result.capturedCount} cubes!`,
               tone: 'capture',
             })
-            setIsShaking(true)
-            window.setTimeout(() => setIsShaking(false), 380)
+            if (!playedCaptureSound) {
+              playSound('capture', soundOnRef.current)
+            }
+            triggerShake()
+            settlePause = currentFast ? 350 : 1000
           } else {
             setBanner({ text: `${nextName}'s turn`, tone: 'info' })
           }
+
+          // Pause briefly after move ends, then pop the center turn animation
+          setTransitioning(true)
+          if (postMoveTimerRef.current) {
+            window.clearTimeout(postMoveTimerRef.current)
+          }
+          postMoveTimerRef.current = window.setTimeout(() => {
+            postMoveTimerRef.current = null
+            announceTurn(nextSide, { isExtra: result.extraTurn })
+          }, settlePause)
           return
         }
 
@@ -179,45 +323,78 @@ export default function CongkakBoard({
         setActiveSlot(frame.activeSlot)
         setHandCount(frame.hand)
 
+        const currentFast = speedRef.current === 'fast'
+        let frameDelay = currentFast ? 110 : 380
+
         if (frame.event === 'relay') {
-          setBanner({ text: `Relay pickup! Holding ${frame.hand} cubes...`, tone: 'info' })
+          setBanner({
+            text: `Relay pickup! Holding ${frame.hand} cubes...`,
+            tone: 'info',
+          })
+          playSound('click', soundOnRef.current)
+          frameDelay = currentFast ? 190 : 580
         } else if (frame.event === 'capture') {
           setBanner({
             text: `TEMBAK! +${frame.capturedCount} cubes captured!`,
             tone: 'capture',
           })
-          setIsShaking(true)
-          window.setTimeout(() => setIsShaking(false), 380)
+          playSound('capture', soundOnRef.current)
+          playedCaptureSound = true
+          triggerShake()
+          frameDelay = currentFast ? 260 : 720
         } else if (frame.event === 'extra_turn') {
           setBanner({ text: 'Home Store hit! Extra Turn!', tone: 'gold' })
+          playSound('extraTurn', soundOnRef.current)
+          playedExtraSound = true
+          frameDelay = currentFast ? 210 : 620
+        } else if (frame.activeSlot?.type === 'store') {
+          playSound('home', soundOnRef.current)
+          frameDelay = currentFast ? 130 : 420
+        } else if (frame.activeSlot) {
+          playSound('drop', soundOnRef.current)
         }
 
         cursor += 1
-        timerRef.current = window.setTimeout(runFrame, stepDelay)
+        timerRef.current = window.setTimeout(runFrame, frameDelay)
       }
 
       runFrame()
     },
-    [animating, board, handleFinish, movesCount, p1Name, p2Name, speed, winner],
+    [
+      animating,
+      announceTurn,
+      board,
+      handleFinish,
+      movesCount,
+      transitioning,
+      triggerShake,
+      turnOverlay,
+      winner,
+    ],
   )
 
-  // Bot turn trigger
+  // Bot turn trigger — waits until center BOT TURN popup finishes fading out
   useEffect(() => {
     if (
       mode !== 'bot' ||
       board.currentTurn !== 'p2' ||
       animating ||
+      transitioning ||
+      turnOverlay ||
       winner !== 'in_progress'
     ) {
       return undefined
     }
 
-    botTimerRef.current = window.setTimeout(() => {
-      const move = chooseBotMove(board, preset.bot_level)
-      if (move !== null) {
-        playMove('p2', move)
-      }
-    }, speed === 'fast' ? 250 : 520)
+    botTimerRef.current = window.setTimeout(
+      () => {
+        const move = chooseBotMove(board, preset.bot_level)
+        if (move !== null) {
+          playMove('p2', move)
+        }
+      },
+      speed === 'fast' ? 140 : 320,
+    )
 
     return () => {
       if (botTimerRef.current) {
@@ -225,30 +402,45 @@ export default function CongkakBoard({
         botTimerRef.current = null
       }
     }
-  }, [animating, board, mode, playMove, preset.bot_level, speed, winner])
+  }, [
+    animating,
+    board,
+    mode,
+    playMove,
+    preset.bot_level,
+    speed,
+    transitioning,
+    turnOverlay,
+    winner,
+  ])
 
   function resetGame(nextMode = mode) {
+    playSound('click', soundOnRef.current)
     clearTimers()
     finishHandledRef.current = false
+    const nextP2 =
+      nextMode === 'bot' ? 'Bot Cube' : p2Name === 'Bot Cube' ? 'Player 2' : p2Name
     setMode(nextMode)
-    setP2Name((prev) => {
-      if (nextMode === 'bot') return 'Bot Cube'
-      return prev === 'Bot Cube' ? 'Player 2' : prev
-    })
+    setP2Name(nextP2)
+    modeRef.current = nextMode
+    p2NameRef.current = nextP2
     setBoard(createInitialBoard(preset.pit_count, preset.stones_per_pit))
     setMovesCount(0)
     setActiveMatchId(null)
     setSavedNote('')
     setWinner('in_progress')
     setAnimating(false)
+    setIsShaking(false)
     setActiveSlot(null)
     setHandCount(0)
     setBanner({ text: 'Fresh tray ready — Player 1 starts!', tone: 'info' })
     onClearResumed()
+    announceTurn('p1', { isStart: true, nextMode, nextP2Name: nextP2 })
   }
 
   async function handleSaveMidGame() {
     if (animating || winner !== 'in_progress') return
+    playSound('click', soundOnRef.current)
     const saved = await onSaveProgress({
       matchId: activeMatchId,
       presetId: preset.id,
@@ -291,9 +483,15 @@ export default function CongkakBoard({
   }
 
   const canP1Click =
-    !animating && winner === 'in_progress' && board.currentTurn === 'p1'
+    !animating &&
+    !transitioning &&
+    !turnOverlay &&
+    winner === 'in_progress' &&
+    board.currentTurn === 'p1'
   const canP2Click =
     !animating &&
+    !transitioning &&
+    !turnOverlay &&
     winner === 'in_progress' &&
     mode === 'pvp' &&
     board.currentTurn === 'p2'
@@ -333,7 +531,9 @@ export default function CongkakBoard({
               onChange={(e) => resetGame(e.target.value)}
               disabled={animating}
             >
-              <option value="bot">Solo vs {preset.bot_level === 'smart' ? 'Smart Bot' : 'Easy Bot'}</option>
+              <option value="bot">
+                Solo vs {preset.bot_level === 'smart' ? 'Smart Bot' : 'Easy Bot'}
+              </option>
               <option value="pvp">2-Player Pass & Play</option>
             </select>
           </div>
@@ -389,14 +589,20 @@ export default function CongkakBoard({
           <button
             type="button"
             className={`brick-btn brick-btn--sm ${speed === 'fast' ? 'brick-btn--active' : 'brick-btn--orange'}`}
-            onClick={() => setSpeed((prev) => (prev === 'normal' ? 'fast' : 'normal'))}
+            onClick={() => {
+              playSound('click', soundOnRef.current)
+              setSpeed((prev) => (prev === 'normal' ? 'fast' : 'normal'))
+            }}
           >
             Speed: {speed === 'fast' ? 'Turbo' : 'Normal'}
           </button>
           <button
             type="button"
             className="brick-btn brick-btn--sm brick-btn--diamond"
-            onClick={onOpenPresets}
+            onClick={() => {
+              playSound('click', soundOnRef.current)
+              onOpenPresets()
+            }}
             disabled={animating}
           >
             Edit Trays
@@ -428,6 +634,23 @@ export default function CongkakBoard({
         style={{ backgroundColor: preset.board_color }}
         aria-label={`Congkak board using ${preset.name}`}
       >
+        {/* Center Turn Animation Popup */}
+        {turnOverlay && (
+          <div
+            className="turn-overlay"
+            style={{ '--turn-dur': `${turnOverlay.duration}ms` }}
+            aria-live="polite"
+          >
+            <div
+              key={turnOverlay.id}
+              className={`turn-popup turn-popup--${turnOverlay.tone}`}
+            >
+              <span className="turn-popup__label">{turnOverlay.title}</span>
+              <span className="turn-popup__sub">{turnOverlay.sub}</span>
+            </div>
+          </div>
+        )}
+
         {/* P2 Home Store (Left) */}
         <div
           className={`home-store ${isSlotActive('store', 'p2') ? 'home-store--active' : ''}`}
@@ -447,7 +670,10 @@ export default function CongkakBoard({
         {/* Center Pit Rows */}
         <div className="pits-center">
           <div className="row-caption">
-            <span>← {p2Name} Row {board.currentTurn === 'p2' && winner === 'in_progress' ? '(TURN)' : ''}</span>
+            <span>
+              ← {p2Name} Row{' '}
+              {board.currentTurn === 'p2' && winner === 'in_progress' ? '(TURN)' : ''}
+            </span>
             <span className="brick-badge" style={{ fontSize: '0.7rem' }}>
               {mode === 'bot' ? `${preset.bot_level.toUpperCase()} BOT` : 'PASS & PLAY'}
             </span>
@@ -502,7 +728,13 @@ export default function CongkakBoard({
           </div>
 
           <div className="row-caption">
-            <span>{p1Name} Row {board.currentTurn === 'p1' && winner === 'in_progress' ? '(YOUR TURN)' : ''} →</span>
+            <span>
+              {p1Name} Row{' '}
+              {board.currentTurn === 'p1' && winner === 'in_progress'
+                ? '(YOUR TURN)'
+                : ''}{' '}
+              →
+            </span>
             <span className="brick-badge brick-badge--gold" style={{ fontSize: '0.7rem' }}>
               Land in Home = Extra Turn • Empty = Capture!
             </span>

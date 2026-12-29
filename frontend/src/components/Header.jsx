@@ -4,7 +4,12 @@ const NAV_ITEMS = [
   { id: 'history', label: 'History', tone: 'brick-btn--diamond' },
 ]
 
-export default function Header({ activeTab, onChangeTab }) {
+export default function Header({
+  activeTab,
+  onChangeTab,
+  soundOn = true,
+  onToggleSound,
+}) {
   return (
     <header className="topbar">
       <div className="brand-block">
@@ -16,7 +21,6 @@ export default function Header({ activeTab, onChangeTab }) {
         </div>
         <div>
           <h1 className="brand-title">CongkakCube</h1>
-          <p className="brand-sub">Classic SEA Board Game • Brick Edition</p>
         </div>
       </div>
 
@@ -35,6 +39,16 @@ export default function Header({ activeTab, onChangeTab }) {
             </button>
           )
         })}
+
+        <button
+          type="button"
+          onClick={onToggleSound}
+          aria-pressed={soundOn}
+          className={`brick-btn sound-btn ${soundOn ? 'sound-btn--on' : 'sound-btn--off'}`}
+          title={soundOn ? 'Mute game sounds' : 'Enable game sounds'}
+        >
+          {soundOn ? '🔊 Sound On' : '🔇 Sound Off'}
+        </button>
       </nav>
     </header>
   )
